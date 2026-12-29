@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "folioferry"
+version = "0.1.2"
+description = "A local intake desk to review, route and undo file moves."
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
+authors = [{name = "FolioFerry contributors"}]
+dependencies = []
+[tool.setuptools]
+include-package-data = false
+packages = ["folioferry"]
+[tool.setuptools.package-data]
+folioferry = ["static/*"]
+[project.scripts]
+folioferry = "folioferry.__main__:main"
