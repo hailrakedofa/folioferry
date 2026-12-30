@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>FolioFerry · Intake desk</title>
+    <link rel="stylesheet" href="/desk.css" />
+  </head>
+  <body>
+    <a class="skip" href="#workspace">Skip to workspace</a>
+    <header>
+      <svg
+        class="stamp"
+        viewBox="0 0 34 34"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          fill="#145bb0"
+          d="M2 7h9l3 3h18v6H2zM2 19h30v5H2zM2 27h30v3H2z"
+        /></svg
+      ><strong>FolioFerry</strong><span class="product">Intake desk</span
+      ><span class="local">Local workspace</span>
+    </header>
+    <div class="frame">
+      <aside class="rail">
+        <div class="eyebrow">WORKSPACE</div>
+        <nav aria-label="Workspace">
+          <button id="go-intake" aria-current="page">Intake</button
+          ><button id="go-rules">Routing rules</button
+          ><button id="go-history">Move history</button>
+        </nav>
+        <div class="railfoot">
+          <div class="eyebrow">SCOPE</div>
+          <p>Nothing runs in the background.</p>
+          <p>Only reviewed files move.</p>
+        </div>
+      </aside>
+      <main id="workspace" tabindex="-1">
+        <p id="notice" role="status" aria-live="polite"></p>
+        <section id="intake">
+          <div class="heading">
+            <div>
+              <div class="eyebrow">SOURCE FOLDER</div>
+              <h1 id="folder">Intake</h1>
+              <span class="path" id="fullpath"></span>
+            </div>
+            <button id="rescan">Refresh preview</button>
+          </div>
+          <div class="tools">
+            <label
+              >Find a file<input
+                type="search"
+                id="search"
+                placeholder="Filename or destination" /></label
+            ><label
+              >Show<select id="filter">
+                <option value="all">All files</option>
+                <option value="ready">Ready to move</option>
+                <option value="blocked">Blocked</option>
+                <option value="left">Unchanged</option>
+                <option value="excluded">Excluded</option>
+              </select></label
+            >
+          </div>
+          <p class="count" id="count"></p>
+          <div
+            class="tablebox"
+            role="region"
+            aria-label="Proposed file routes"
+            tabindex="0"
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th class="check">
+                    <input
+                      id="all"
+                      type="checkbox"
+                      aria-label="Select all visible ready files"
+                    />
+                  </th>
+                  <th scope="col">Current file</th>
+                  <th scope="col">Proposed path</th>
+                  <th scope="col">State / rule</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <div class="more">
+            <button id="prev">Previous page</button><span id="page"></span
+            ><button id="next">Next page</button>
+          </div>
+          <div id="detail" class="hintline" aria-live="polite">
+            Select a filename to inspect its route.
+          </div>
+          <div class="action">
+            <strong id="selected">No files selected</strong
+            ><button id="review" class="primary" disabled>Review moves…</button>
+          </div>
+        </section>
+        <section id="rules" hidden>
+          <div class="eyebrow">REUSABLE ROUTES</div>
+          <h1>Routing rules</h1>
+          <p>
+            The first matching rule wins. Patterns ignore case. Destinations
+            stay inside your intake folder.
+          </p>
+          <div id="rulelist"></div>
+          <div class="row">
+            <button id="add">Add rule</button
+            ><button id="save" class="primary">Save rules &amp; preview</button>
+          </div>
+          <details>
+            <summary>Templates &amp; rule exchange</summary>
+            <p>
+              Use {name}, {stem}, {ext}, {slug}, {year}, {month}, or {day}.
+              Dates use the file's UTC modification time. Extensions include the
+              dot. Example: <code>Billing/{year}/{month}</code>.
+            </p>
+            <button id="export">Export rules</button>
+            <label class="import"
+              >Load rules file
+              <input id="import" type="file" accept=".json,application/json"
+            /></label>
+            <p>
+              Loading a file changes the editor only. Review it before saving.
+            </p>
+          </details>
+        </section>
+        <section id="history" hidden>
+          <div class="eyebrow">LOCAL JOURNAL</div>
+          <h1>Move history</h1>
+          <p>
+            Undo never replaces a file. A changed file or occupied original path
+            stops the return.
+          </p>
+          <button id="reconcile">Check interrupted operations</button>
+          <div id="batches"></div>
+          <div id="receipt"></div>
+        </section>
+      </main>
+    </div>
+    <dialog id="confirm">
+      <form method="dialog">
+        <h2 id="ctitle"></h2>
+        <p id="cbody"></p>
+        <ol id="clist"></ol>
+        <div class="row">
+          <button value="cancel" autofocus>Cancel</button
+          ><button value="yes" id="cyes" class="primary">Confirm</button>
+        </div>
+      </form>
+    </dialog>
+    <noscript
+      >JavaScript is needed for this desk. The CLI offers the same routing
+      operations.</noscript
+    >
+    <script src="/desk.js" defer></script>
+  </body>
+</html>

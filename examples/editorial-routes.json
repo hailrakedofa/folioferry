@@ -1,0 +1,5 @@
+[
+  {"title":"Billing papers","patterns":["*receipt*.pdf","*invoice*.pdf"],"folder":"Billing/{year}/{month}","filename":"{name}"},
+  {"title":"Editing copies","patterns":["*.docx","*.odt","*.md"],"folder":"Editorial","filename":"{name}"},
+  {"title":"Illustrations","patterns":["*.jpg","*.png","*.webp"],"folder":"Figures/{year}/{month}","filename":"{slug}{ext}"}
+]
