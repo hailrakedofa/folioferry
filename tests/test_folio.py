@@ -1,13 +1,44 @@
 from pathlib import Path
+from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest import TestCase, mock
 from tempfile import TemporaryDirectory
-import copy, hashlib, http.client, json, os, random, sqlite3, subprocess, sys, threading, unittest, unicodedata
+import copy, hashlib, http.client, json, os, random, sqlite3, stat, subprocess, sys, threading, unittest, unicodedata
 from folioferry import core
 from folioferry.ledger import Desk, Problem, fingerprint, noreplace
 from folioferry.localui import server
 
 def rule(folder='Out', filename='{name}', patterns=None, title='Route'):
     return {'title': title, 'patterns': patterns or ['*.txt'], 'folder': folder, 'filename': filename}
+
+def windows_entry_metadata(st, *, attrs=None, zero_ids=True):
+    """Model the documented Windows DirEntry.stat result, not a Windows filesystem."""
+    if attrs is None:
+        attrs = getattr(st, 'st_file_attributes', stat.FILE_ATTRIBUTE_ARCHIVE if stat.S_ISREG(st.st_mode) else stat.FILE_ATTRIBUTE_DIRECTORY)
+    return SimpleNamespace(st_mode=st.st_mode, st_ino=0 if zero_ids else st.st_ino,
+        st_dev=0 if zero_ids else st.st_dev, st_nlink=0 if zero_ids else st.st_nlink,
+        st_file_attributes=attrs, st_size=st.st_size, st_mtime=st.st_mtime, st_mtime_ns=st.st_mtime_ns)
+
+@contextmanager
+def windows_scan(*reparse_names):
+    real_scandir = os.scandir
+
+    @contextmanager
+    def scan(path):
+        with real_scandir(path) as entries:
+            def fake(entry):
+                st = windows_entry_metadata(entry.stat(follow_symlinks=False))
+                if entry.name in reparse_names:
+                    st.st_file_attributes |= stat.FILE_ATTRIBUTE_REPARSE_POINT
+
+                def read(*, follow_symlinks):
+                    if follow_symlinks:
+                        raise AssertionError('Do not follow links while scanning a source.')
+                    return st
+                return SimpleNamespace(name=entry.name, path=entry.path, stat=read)
+            yield map(fake, entries)
+    with mock.patch('folioferry.core.os.scandir', scan):
+        yield
 
 class DeskCase(TestCase):
 
@@ -42,6 +73,70 @@ class DeskCase(TestCase):
         self.assertFalse(self.home.exists())
         self.assertEqual(p['rows'][0]['status'], 'ready')
         self.assertEqual(p['id'], self.d.preview()['id'])
+
+    def test_windows_scan_identity_roundtrip(self):
+        # All DirEntry identities are zero on Windows; path lstat must recover
+        # the actual identity, without admitting hard links or collisions.
+        memo = self.put('Memo.PDF', b'fictional memo')
+        self.put('blocked.pdf', b'new')
+        self.put('Documents/blocked.pdf', b'keep')
+        self.put('keep.txt')
+        self.put('.hidden.pdf')
+        self.put('busy.partial')
+        linked = self.put('linked.pdf')
+        os.link(linked, self.root / 'linked-copy.pdf')
+        with windows_scan():
+            p = self.d.preview()
+            rows = {r['name']: r for r in p['rows']}
+            self.assertEqual((p['hidden'], p['folders']), (1, 1))
+            self.assertEqual(rows['Memo.PDF']['status'], 'ready')
+            self.assertEqual(rows['Memo.PDF']['signature'], core.signature(memo.lstat()))
+            self.assertEqual(p['id'], self.d.preview()['id'])
+            self.assertEqual(rows['blocked.pdf']['status'], 'blocked')
+            self.assertEqual(rows['keep.txt']['status'], 'left')
+            self.assertEqual(rows['busy.partial']['status'], 'excluded')
+            for n in ('linked.pdf', 'linked-copy.pdf'):
+                self.assertEqual(rows[n]['status'], 'excluded')
+            self.assertFalse(self.home.exists())
+            with self.assertRaisesRegex(Problem, 'not ready'):
+                self.d.apply(p['id'], ['linked.pdf'])
+            b = self.d.apply(p['id'], ['Memo.PDF'])
+            self.assertEqual(b['items'][0]['status'], 'moved')
+            self.assertEqual((self.root / 'Documents/Memo.PDF').read_bytes(), b'fictional memo')
+            self.assertEqual((self.root / 'Documents/blocked.pdf').read_bytes(), b'keep')
+            self.assertEqual(self.d.undo(b['id'])['items'][0]['status'], 'undone')
+            self.assertEqual(memo.read_bytes(), b'fictional memo')
+
+    def test_windows_scan_reparse_and_unavailable_identity_remain_ineligible(self):
+        # A listing's reparse-point refusal must not be overridden by a later
+        # path stat. A refreshed stat can also be risky or still lack identity.
+        for name in ('enumerated.pdf', 'refreshed.pdf', 'no-identity.pdf', 'vanished.pdf', 'safe.pdf'):
+            self.put(name)
+        real_lstat = os.lstat
+
+        def lstat(path, *args, **kwargs):
+            actual = real_lstat(path, *args, **kwargs)
+            path = Path(path)
+            if path.parent == self.root:
+                if path.name == 'enumerated.pdf':
+                    raise AssertionError('Reparse point in directory listing must not be refreshed.')
+                if path.name == 'refreshed.pdf':
+                    return windows_entry_metadata(actual, attrs=stat.FILE_ATTRIBUTE_REPARSE_POINT, zero_ids=False)
+                if path.name == 'no-identity.pdf':
+                    return windows_entry_metadata(actual)
+                if path.name == 'vanished.pdf':
+                    raise FileNotFoundError('Simulated disappearance during scan')
+            return actual
+
+        with windows_scan('enumerated.pdf'), mock.patch('folioferry.core.os.lstat', lstat):
+            rows = self.rows()
+            for name in ('enumerated.pdf', 'refreshed.pdf', 'no-identity.pdf'):
+                self.assertEqual(rows[name]['status'], 'excluded')
+                self.assertIsNone(rows[name]['signature'])
+            self.assertEqual(rows['vanished.pdf']['status'], 'blocked')
+            self.assertIsNone(rows['vanished.pdf']['signature'])
+            self.assertEqual(rows['safe.pdf']['status'], 'ready')
+            self.assertTrue(rows['safe.pdf']['signature'][1])
 
     def test_source_scope(self):
         self.put('.hidden.pdf')

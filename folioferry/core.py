@@ -143,6 +143,12 @@ def preview(root, rules):
             item = dict(name=name, destination='', rule='', shadow=[], status='left', reason='No matching rule.', signature=None)
             try:
                 st = e.stat(follow_symlinks=False)
+                # Windows DirEntry.stat leaves st_ino, st_dev and st_nlink at zero.
+                # Refresh an otherwise ordinary candidate by path without following
+                # links; keep the initial reparse-point refusal and recheck the
+                # refreshed metadata with regular() below (including hard links).
+                if stat.S_ISREG(st.st_mode) and not risky(st) and (not st.st_ino or not st.st_nlink):
+                    st = os.lstat(e.path)
                 if stat.S_ISDIR(st.st_mode) and (not risky(st)):
                     dirs += 1
                     continue
